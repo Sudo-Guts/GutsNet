@@ -38,7 +38,7 @@ class EncryptedEcho(unittest.TestCase):
         self.keys.chmod(0o600)
         self.state.chmod(0o600)
         self.env = dict(os.environ, GUTSNET_KEYS=str(self.keys),
-                        GUTSNET_NONCE_STATE=str(self.state))
+                        GUTSNET_NONCE_STATE=str(self.state), GUTSNET_TRACE="0")
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
@@ -56,7 +56,7 @@ class EncryptedEcho(unittest.TestCase):
         return subprocess.run([str(OUT/"echo_gcm_client"), "127.0.0.1", str(port or self.port)],
             input=data, capture_output=True, timeout=40, env=env or self.env)
 
-    def proxy(self, data, mutate=None, fragment=False):
+    def proxy(self, data, mutate=None, fragment=False, env=None):
         captured = []
         def relay(client, _):
             request = frame(client)
@@ -82,7 +82,7 @@ class EncryptedEcho(unittest.TestCase):
                 for offset in range(0, len(response), 7 if fragment else len(response)):
                     client.sendall(response[offset:offset+(7 if fragment else len(response))])
         with tcp_service(relay) as port:
-            result = self.client(data, port)
+            result = self.client(data, port, env=env)
         return result, captured
 
     def test_binary_lengths_and_limit(self):
@@ -108,6 +108,46 @@ class EncryptedEcho(unittest.TestCase):
                 result, _ = self.proxy(b"authenticated", (side, offset))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, b"")
+
+    def test_trace_client_authentication_order_and_binary_stdout(self):
+        env = dict(self.env, GUTSNET_TRACE="1")
+        message = b"TRACE_MUST_NOT_LOG_PLAINTEXT\x00"
+        result, captured = self.proxy(message, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, message)
+        log = result.stderr
+        self.assertIn(captured[0][12:24].hex().encode(), log)
+        self.assertIn(captured[0][-16:].hex().encode(), log)
+        self.assertIn(captured[0][24:-16].hex().encode(), log)
+        self.assertNotIn(message[:-1], log)
+        for key in [self.keys.read_bytes()[:16], self.keys.read_bytes()[16:]]:
+            self.assertNotIn(key.hex().encode(), log)
+        self.assertLess(log.index(b"autenticidad aun NO verificada"), log.index(b"Tag VALIDO"))
+        self.assertLess(log.index(b"Tag VALIDO"), log.index(b"escribir texto en stdout"))
+        result, _ = self.proxy(message, ("response", -1), env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(b"tag INVALIDO", result.stderr)
+        self.assertNotIn(b"Tag VALIDO", result.stderr)
+        self.assertNotIn(b"escribir texto en stdout", result.stderr)
+
+    def test_trace_server_success_and_rejection(self):
+        self.stop_server()
+        self.server = subprocess.Popen([str(OUT/"echo_gcm_server"), str(self.port)],
+            env=dict(self.env, GUTSNET_TRACE="1"),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(self.server.stdout.readline(), b"Echo GCM listo\n")
+        self.assertEqual(self.client(b"server trace").returncode, 0)
+        result, _ = self.proxy(b"server trace", ("request", -1))
+        self.assertNotEqual(result.returncode, 0)
+        self.server.terminate()
+        _, log = self.server.communicate(timeout=5)
+        self.assertIn(b"[SERVIDOR] 3. Solicitud autenticada", log)
+        self.assertIn(b"TX servidor->cliente", log)
+        rejected = log.split(b"tag INVALIDO", 1)[1]
+        self.assertIn(b"no se procesa ni devuelve texto plano", rejected)
+        self.assertNotIn(b"TX servidor->cliente", rejected)
+        self.assertNotIn(b"server trace", log)
 
     def test_bad_lengths_headers_eof(self):
         header = b"GNE1"+bytes([1, 0, 0, 0])+struct.pack("!I", 0)+bytes(12)

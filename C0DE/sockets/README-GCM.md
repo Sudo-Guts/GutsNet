@@ -81,6 +81,41 @@ misma clave a varias instalaciones emisoras con historiales independientes.
 Para multiples clientes independientes, provisionar pares de claves distintos
 con sus instancias correspondientes. No se proporciona coordinacion distribuida.
 
+## Modo didactico: etapas en ambas terminales
+
+Los `main` de cliente y servidor comentan cada paso. Para ver el procedimiento
+al ejecutar los programas, habilitar `GUTSNET_TRACE=1` en ambas terminales.
+Con las rutas de claves/estado ya configuradas y las claves existentes intactas:
+
+```sh
+# Terminal 1: dejar el servidor activo.
+GUTSNET_TRACE=1 out/echo_gcm_server
+
+# Terminal 2: ejecutar mientras el servidor escucha.
+printf 'Hola desde GutsNet' | GUTSNET_TRACE=1 out/echo_gcm_client 127.0.0.1
+printf '\n'
+```
+
+Las etapas se escriben en **stderr**; **stdout** del cliente conserva solamente
+el mensaje autenticado, sin modificar archivos binarios ni el protocolo TCP.
+Sin la variable, o con valor distinto de `1`, se conserva el modo silencioso.
+Para volver al modo normal, reiniciar el servidor sin la variable y ejecutar
+el cliente sin ella (si se exporto globalmente, usar `unset GUTSNET_TRACE`).
+
+Cliente: cargar claves externas, leer mensaje, cifrar y enviar con C->S,
+recibir/verificar/descifrar con S->C, comprobar el eco y mostrar el original.
+Servidor: recibir/verificar/descifrar con C->S, procesar Echo sobre bytes
+autenticados, cifrar con S->C y un nonce nuevo, enviar y limpiar el buffer.
+
+El detalle de `echo_frame.c` muestra nonce, AAD, ciphertext (maximo 32 bytes
+en hexadecimal) y tag. Explica expansion AES, CTR y GHASH a nivel de etapas;
+no vuelca las rondas internas de AES ni imprime claves, subclaves o texto plano.
+Los campos recibidos se identifican como no autenticados hasta comprobar el
+tag. Si falla, no aparece una etapa de descifrado exitoso y no se entrega texto.
+El nonce y el tag mostrados permiten comparar la terminal con Wireshark.
+Las trazas usan el contexto compartido del protocolo sin duplicar criptografia
+en los `main`.
+
 ## Arquitectura criptografica
 
 - `aes128`: expansion de 176 bytes, 10 rondas, SubBytes, ShiftRows,
