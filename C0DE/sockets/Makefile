@@ -19,13 +19,19 @@ export ECHO_HOST ECHO_PORT MESSAGE DAYTIME_HOST DAYTIME_PORT SOCKET_TIMEOUT
 
 .PHONY: all help echo-tcp echo-udp daytime daytime-tcp daytime-udp echo-remoto hora-remota test clean
 
-all: echo-tcp echo-udp daytime
+all: echo-tcp echo-udp daytime echo-gcm echo-xor
 
 help:
 	@echo "GutsNet - comandos desde C0DE/sockets (cd C0DE/sockets desde la raiz)"
 	@echo ""
 	@echo "  COMPILAR Y PROBAR"
-	@echo "  make all         Compilar los ocho clientes y servidores"
+	@echo "  make all         Compilar servicios originales y Echo cifrado"
+	@echo "  make echo-xor    Compilar Echo XOR didactico con recorrido visible (7443)"
+	@echo "  make test-xor    Probar XOR y su comunicacion TCP"
+	@echo "  Guia XOR: README-XOR.md (no requiere claves ni estado GCM)"
+	@echo "  make echo-gcm    Compilar Echo AES-128-GCM independiente (7443)"
+	@echo "  make test-gcm    Probar criptografia y protocolo cifrado"
+	@echo "  Guia cifrada: README-GCM.md"
 	@echo "  make echo-tcp    Compilar cliente y servidor Echo TCP"
 	@echo "  make echo-udp    Compilar cliente y servidor Echo UDP"
 	@echo "  make daytime     Compilar clientes y servidores Daytime TCP/UDP"
@@ -79,7 +85,7 @@ hora-remota: $(OUT)/daytime_tcp_client
 	@timeout --foreground "$$SOCKET_TIMEOUT" $(OUT)/daytime_tcp_client "$$DAYTIME_HOST" "$$DAYTIME_PORT" || \
 	  { result=$$?; if [ "$$result" -eq 124 ]; then printf 'Sin respuesta de Daytime antes del limite de espera.\n' >&2; fi; exit "$$result"; }
 
-test: all
+test: all test-gcm test-xor
 	python3 tests/test_clients.py
 
 $(OUT):
@@ -110,7 +116,38 @@ $(OUT)/daytime_udp_client: $(SRC_DAYTIME)/daytime_udp_client.c | $(OUT)
 	$(CC) $(CFLAGS) $< -o $@
 
 clean:
+	@rm -f $(OUT)/echo_xor_client $(OUT)/echo_xor_server $(OUT)/test_xor
+	@rm -f $(OUT)/echo_gcm_client $(OUT)/echo_gcm_server $(OUT)/test_gcm
 	@rm -f $(OUT)/echo_tcp_server $(OUT)/echo_tcp_client \
 	       $(OUT)/echo_udp_server $(OUT)/echo_udp_client \
 	       $(OUT)/daytime_tcp_server $(OUT)/daytime_tcp_client \
 	       $(OUT)/daytime_udp_server $(OUT)/daytime_udp_client
+
+# Academic encrypted Echo, separate from RFC 862 executables.
+GCM_SRC := src/crypto/aes128.c src/crypto/gcm.c src/crypto/secure_random.c src/echo/echo_frame.c
+GCM_HDR := inc/aes128.h inc/gcm.h inc/secure_random.h inc/echo_frame.h
+.PHONY: echo-gcm test-gcm
+echo-gcm: $(OUT)/echo_gcm_client $(OUT)/echo_gcm_server
+$(OUT)/echo_gcm_client: src/echo/echo_gcm_client.c $(GCM_SRC) $(GCM_HDR) | $(OUT)
+	$(CC) $(CFLAGS) $< $(GCM_SRC) -o $@
+$(OUT)/echo_gcm_server: src/echo/echo_gcm_server.c $(GCM_SRC) $(GCM_HDR) | $(OUT)
+	$(CC) $(CFLAGS) $< $(GCM_SRC) -o $@
+$(OUT)/test_gcm: tests/test_gcm.c $(GCM_SRC) $(GCM_HDR) | $(OUT)
+	$(CC) $(CFLAGS) $< $(GCM_SRC) -o $@
+test-gcm: all $(OUT)/test_gcm
+	$(OUT)/test_gcm
+	python3 tests/test_gcm_integration.py
+
+# Simple reversible XOR demonstration; no dependency on AES/GCM.
+XOR_SRC := src/crypto/xor.c src/echo/echo_xor_common.c
+.PHONY: echo-xor test-xor
+echo-xor: $(OUT)/echo_xor_client $(OUT)/echo_xor_server
+$(OUT)/echo_xor_client: $(SRC_ECHO)/echo_xor_client.c $(XOR_SRC) inc/echo_xor.h | $(OUT)
+	$(CC) $(CFLAGS) $< $(XOR_SRC) -o $@
+$(OUT)/echo_xor_server: $(SRC_ECHO)/echo_xor_server.c $(XOR_SRC) inc/echo_xor.h | $(OUT)
+	$(CC) $(CFLAGS) $< $(XOR_SRC) -o $@
+$(OUT)/test_xor: tests/test_xor.c $(XOR_SRC) inc/echo_xor.h | $(OUT)
+	$(CC) $(CFLAGS) $< $(XOR_SRC) -o $@
+test-xor: echo-xor $(OUT)/test_xor
+	$(OUT)/test_xor
+	python3 tests/test_xor.py
