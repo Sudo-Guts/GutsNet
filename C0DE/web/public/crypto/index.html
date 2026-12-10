@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GutsNet Crypto</title>
+  <link rel="stylesheet" href="/assets/css/crypto.css">
+  <script src="/assets/js/crypto.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div>
+        <a href="/">GutsNet</a>
+        <h1>Crypto</h1>
+      </div>
+      <span id="connection" class="pill" role="status">Sesión cerrada</span>
+    </header>
+
+    <form id="login" class="panel auth">
+      <label for="token">Token del propietario</label>
+      <div class="row">
+        <input id="token" type="password" required minlength="32" maxlength="256" autocomplete="off">
+        <button type="submit">Conectar</button>
+      </div>
+    </form>
+    <p id="notice" role="status"></p>
+
+    <div id="controls" hidden>
+      <p class="muted">XOR didáctico, sin autenticación. Cada equipo usa su propia clave.</p>
+      <div class="panels">
+        <section class="panel" aria-labelledby="tx-title">
+          <h2 id="tx-title">Transmission <span>TX</span></h2>
+          <form id="tx">
+            <div class="row addresses">
+              <label>IP destino<input id="ip" required inputmode="decimal" maxlength="15" placeholder="192.168.1.25"></label>
+              <label>Puerto<input id="port" required type="number" min="1" max="65535" value="7444"></label>
+            </div>
+            <label>Algoritmo local
+              <select id="algorithm">
+                <option value="xor">XOR · didáctico</option>
+                <option disabled>AES-128-CTR · no disponible</option>
+                <option disabled>AES-128-GCM · no disponible</option>
+                <option disabled>ChaCha20 + HMAC · no disponible</option>
+              </select>
+            </label>
+            <label>Mensaje<textarea id="message" required maxlength="4096" rows="3"></textarea></label>
+            <button type="submit">Cifrar y transmitir</button>
+          </form>
+          <dl>
+            <dt>Texto original</dt><dd id="tx-original">—</dd>
+            <dt>Ciphertext enviado</dt><dd id="tx-hex" class="mono">—</dd>
+          </dl>
+        </section>
+
+        <section class="panel" aria-labelledby="rx-title">
+          <h2 id="rx-title">Reception <span>RX</span></h2>
+          <dl>
+            <dt>Escucha local</dt><dd id="listen" class="mono">—</dd>
+            <dt>IP y puerto de origen</dt><dd id="rx-origin" class="mono">—</dd>
+            <dt>Ciphertext recibido</dt><dd id="rx-hex" class="mono">—</dd>
+            <dt>Bytes recuperados</dt><dd id="rx-text">—</dd>
+            <dt>Recuperado en hexadecimal</dt><dd id="rx-plain-hex" class="mono">—</dd>
+            <dt>Estado</dt><dd id="rx-status">—</dd>
+          </dl>
+          <label for="pending">Conexión pendiente</label>
+          <select id="pending" disabled><option value="">Sin conexiones pendientes</option></select>
+          <button id="return-echo" type="button" disabled>Volver a cifrar y retornar Echo</button>
+        </section>
+
+        <section class="panel" aria-labelledby="echo-title">
+          <h2 id="echo-title">Echo</h2>
+          <dl>
+            <dt>Ciphertext retornado</dt><dd id="echo-returned" class="mono">—</dd>
+            <dt>Ciphertext recibido</dt><dd id="echo-received" class="mono">—</dd>
+            <dt>Resultado final</dt><dd id="echo-text">—</dd>
+            <dt>Resultado en hexadecimal</dt><dd id="echo-hex" class="mono">—</dd>
+            <dt>Estado</dt><dd id="echo-status">—</dd>
+          </dl>
+        </section>
+      </div>
+
+      <section class="panel evidence" aria-labelledby="history-title">
+        <div class="top">
+          <h2 id="history-title">Evidencias <span>TX / RX</span></h2>
+          <button id="csv" type="button">Exportar CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Fecha</th><th>Sentido</th><th>Origen</th><th>Destino</th><th>Algoritmo</th><th>Resultado</th></tr></thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

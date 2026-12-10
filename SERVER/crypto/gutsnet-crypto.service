@@ -1,0 +1,27 @@
+[Unit]
+Description=GutsNet Crypto LAN lab
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/gutsnet-crypto
+EnvironmentFile=/etc/gutsnet/crypto.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=GUTSNET_CRYPTO_LIB=/opt/gutsnet-crypto/libgutsnet_crypto.so
+ExecStart=/opt/gutsnet-crypto/.venv/bin/python -m crypto_lab
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET
+UMask=0077
+MemoryMax=128M
+TasksMax=32
+LimitNOFILE=256
+
+[Install]
+WantedBy=multi-user.target

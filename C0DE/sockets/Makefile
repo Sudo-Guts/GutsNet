@@ -22,6 +22,8 @@ export ECHO_HOST ECHO_PORT MESSAGE DAYTIME_HOST DAYTIME_PORT SOCKET_TIMEOUT
 all: echo-tcp echo-udp daytime echo-gcm echo-xor
 
 help:
+	@echo "  make crypto-lab / test-crypto-lab  Biblioteca y pruebas del laboratorio"
+	@echo "  make test-crypto-lan              Pruebas TCP y WebSocket del laboratorio LAN"
 	@echo "GutsNet - comandos desde C0DE/sockets (cd C0DE/sockets desde la raiz)"
 	@echo ""
 	@echo "  COMPILAR Y PROBAR"
@@ -85,7 +87,7 @@ hora-remota: $(OUT)/daytime_tcp_client
 	@timeout --foreground "$$SOCKET_TIMEOUT" $(OUT)/daytime_tcp_client "$$DAYTIME_HOST" "$$DAYTIME_PORT" || \
 	  { result=$$?; if [ "$$result" -eq 124 ]; then printf 'Sin respuesta de Daytime antes del limite de espera.\n' >&2; fi; exit "$$result"; }
 
-test: all test-gcm test-xor
+test: all test-gcm test-xor test-crypto-lab
 	python3 tests/test_clients.py
 
 $(OUT):
@@ -116,6 +118,7 @@ $(OUT)/daytime_udp_client: $(SRC_DAYTIME)/daytime_udp_client.c | $(OUT)
 	$(CC) $(CFLAGS) $< -o $@
 
 clean:
+	@rm -f $(LAB_SO) $(OUT)/test_crypto_lab
 	@rm -f $(OUT)/echo_xor_client $(OUT)/echo_xor_server $(OUT)/test_xor
 	@rm -f $(OUT)/echo_gcm_client $(OUT)/echo_gcm_server $(OUT)/test_gcm
 	@rm -f $(OUT)/echo_tcp_server $(OUT)/echo_tcp_client \
@@ -151,3 +154,24 @@ $(OUT)/test_xor: tests/test_xor.c $(XOR_SRC) inc/echo_xor.h | $(OUT)
 test-xor: echo-xor $(OUT)/test_xor
 	$(OUT)/test_xor
 	python3 tests/test_xor.py
+
+# F02 native API. Keep the lab independent of deployed socket servers.
+LAB_SRC := src/crypto/crypto_lab.c src/crypto/xor.c
+LAB_HDR := inc/crypto_lab.h inc/echo_xor.h
+LAB_SO := $(OUT)/libgutsnet_crypto.so
+.PHONY: crypto-lab test-crypto-lab
+crypto-lab: $(LAB_SO)
+
+$(LAB_SO): $(LAB_SRC) $(LAB_HDR) | $(OUT)
+	$(CC) $(CFLAGS) $(LDFLAGS) -fPIC -shared $(LAB_SRC) -o $@
+
+$(OUT)/test_crypto_lab: tests/test_crypto_lab.c $(LAB_HDR) $(LAB_SO) | $(OUT)
+	$(CC) $(CFLAGS) $(LDFLAGS) $< -L$(OUT) -lgutsnet_crypto -Wl,-rpath,'$$ORIGIN' -o $@
+
+test-crypto-lab: $(OUT)/test_crypto_lab
+	$(OUT)/test_crypto_lab
+	GUTSNET_CRYPTO_LIB="$(abspath $(LAB_SO))" PYTHONPATH=../../SERVER/crypto python3 -B -m unittest discover -s ../../SERVER/crypto/tests
+
+.PHONY: test-crypto-lan
+test-crypto-lan: $(LAB_SO)
+	GUTSNET_CRYPTO_LIB="$(abspath $(LAB_SO))" PYTHONPATH=../../SERVER/crypto python3 -B -m unittest discover -s ../../SERVER/crypto/integration
